@@ -1,0 +1,26 @@
+{
+    "repo":  "C:\\path\\to\\your\\repo",
+    "branch":  "main",
+    "sources":  [
+                    {
+                        "name":  "voice",
+                        "file":  "notes/voice.md"
+                    },
+                    {
+                        "name":  "duet",
+                        "file":  "notes/duet.md"
+                    },
+                    {
+                        "name":  "db",
+                        "file":  "notes/worklog.md"
+                    }
+                ],
+    "handoff":  "trinity/handoff.md",
+    "replies":  "trinity/replies.md",
+    "doneMark":  "(done)",
+    "urgentPrefixes":  [
+                           "!"
+                       ],
+    "ntfyTopic":  "",
+    "lang":  "en"
+}

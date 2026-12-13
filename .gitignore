@@ -1,4 +1,16 @@
-.seen_*
+# per-PC state and output (never committed)
+.seen_*.txt
+.state_*.txt
+.retry.lock
+resume.txt
+resume-lastgood.txt
+retry-result.txt
 inbox-new.txt
+trinity.json
+__pycache__/
+*.pyc
+
+# voicecall bridge (bridge/ folder)
+.seen_*
 .run.lock
 *.gemini-*.md

@@ -1,0 +1,32 @@
+# Runs the Trinity VCD tests on real Mac, Linux and Windows machines (free for public repos).
+# One extra job checks the oldest Python we promise (3.8, on the Ubuntu image that still ships it).
+# Actions are pinned to exact commits (the tag is in the comment), so a moved tag cannot change what runs.
+name: test
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+        python: ["3.x"]
+        include:
+          - os: ubuntu-22.04
+            python: "3.8"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262      # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: quick test (seconds)
+        run: python test/test_quick.py
+        env:
+          PYTHONIOENCODING: utf-8
+      - name: full test (about 7 minutes)
+        run: python test/test_trinity.py
+        env:
+          PYTHONIOENCODING: utf-8
