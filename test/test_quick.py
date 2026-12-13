@@ -99,6 +99,13 @@ try:
 finally:
     shutil.rmtree(d, ignore_errors=True)
 
+# update: what changed since a version, and the person's 'You do' lines
+r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "trinity.py"),
+                    "changes", "--since", "1.1.1"], capture_output=True, text=True, encoding="utf-8",
+                   env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+check("업데이트: 바뀐 점·사람이 할 일 보여 줌", r.returncode == 0 and "## 1.1.2" in r.stdout
+      and "## 1.1.1" not in r.stdout and "== You do" in r.stdout, r.stdout[-300:])
+
 # room rules for the app rooms: filled in with the repo, this room's file and the handoff file
 d = tempfile.mkdtemp(prefix="trinity_rules_")
 try:
@@ -110,6 +117,13 @@ try:
     txt = "\n".join(t.rules_text(cfg, "duet"))
     check("규칙: 방 파일·이어받기·다른 파일 채움",
           "n/duet.md" in txt and "n/handoff.md" in txt and "n/voice.md" in txt and "{" not in txt, txt)
+    allt = "\n".join(t.rules_all_text(cfg))
+    check("공용 규칙: 모든 방 파일·이어받기 한 번에",
+          "voice" in allt and "duet" in allt and "n/voice.md" in allt and "n/duet.md" in allt
+          and "n/handoff.md" in allt and "{" not in allt, allt)
+    ro = t.rules_all_text(cfg, ["duet"])
+    check("공용 규칙: 쓰기 방만 고르면 다른 파일은 읽기만", "voice →" not in ro[0] and "duet → n/duet.md" in ro[0]
+          and "n/voice.md" in ro[1], ro)
 finally:
     shutil.rmtree(d, ignore_errors=True)
 

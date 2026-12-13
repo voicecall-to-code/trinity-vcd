@@ -48,8 +48,10 @@ Every line is `[OK]` or `[!!]`. Fix each `[!!]` (it says why) and run again. Do 
 
 ## 5. Room rules
 **For every non-PC room** (voice / chat / Duet): **ASK** the user "Shall I also set up the rules for your voice / chat / Duet rooms?".
-If yes, run `PY <tool path>/trinity.py rules --room <source name>` once per room. It fills the text in (their language),
-copies it to the clipboard and opens the Claude settings page; the user only pastes (Ctrl+V / Cmd+V) and saves.
+If yes, run `PY <tool path>/trinity.py rules --rooms <the app rooms that may write, e.g. voice,duet>` ONCE. It fills in one text
+for all those rooms (their language), copies it and opens the Claude projects page; the user pastes it (Ctrl+V / Cmd+V) into ONE
+project's instructions and saves. Only chats in that project are linked (new ones too); the user's other chats are untouched.
+Sources NOT in --rooms (e.g. a work log the user keeps by hand) are only read by those rooms, never written.
 No program can change the Claude app's instructions by itself - the paste is the one step left to the user.
 The text it makes (for reference):
 ```
@@ -73,6 +75,17 @@ Notes live in <owner>/<repo> on GitHub. This room's file: <file>.
 1. Have the user say one test line in one of their other rooms (or append one yourself and push).
 2. Run `PY <tool path>/trinity.py resume`: that file must be `<== LATEST` and the line must be shown.
 3. Only then say it works. If something failed, say what and why in one sentence.
+
+## Updating ("update Trinity")
+1. Note the old version: `PY <tool path>/trinity.py --version`.
+2. Get the new files: if the tool folder is a git clone, `git -C <tool path> pull`; otherwise download
+   https://github.com/voicecall-to-code/trinity-vcd/archive/refs/heads/main.zip and replace the program files.
+   **Keep `trinity.json`** (the user's settings) - never overwrite it.
+3. Run `PY <tool path>/test/test_quick.py` - every line must be PASS.
+4. Run `PY <tool path>/trinity.py changes --since <old version>` and do every change yourself
+   (e.g. new room rules: run `rules --rooms ...` again so the text is copied and the page is open).
+5. Tell the person, in their language, **only** the "You do" lines it printed (or "nothing to do"), in one or two sentences.
+   If the repo has a shared copy (`trinity/`), run `install --share` again so cloud rooms get the new version too.
 
 ## Removing it later ("uninstall Trinity")
 1. `PY <tool path>/trinity.py uninstall` — removes the small state files and the git merge setting on this computer.

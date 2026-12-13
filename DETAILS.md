@@ -15,7 +15,7 @@
 |---|---|
 | PC·맥 코드방 (Claude Code 등) | 프로그램이 돌아갑니다: 열릴 때 '마지막 곳' 자동 표시 · 끝날 때 바통 · 다른 방 새 줄 감시 |
 | 클라우드 코드방 (리눅스) | 저장소 안 `trinity/`에 설정·프로그램을 두면(`install --share`) 설치 없이 `python3 trinity/trinity.py resume` |
-| 음성방 · 채팅방 · 듀엣 | 프로그램 없이 **규칙 한 단락**으로: 말을 걸 때마다 GitHub의 바통·기록 끝 10줄부터 읽고 코드방의 새 답부터 말하기, 결정이 나올 때마다 바로 올리기. 설치 때 `trinity.py rules`가 문구를 채워 복사하고 설정 화면을 열어 줌 → 붙여넣기·저장 |
+| 음성방 · 채팅방 · 듀엣 | 프로그램 없이 **규칙 한 단락**으로: 말을 걸 때마다 GitHub의 바통·기록 끝 10줄부터 읽고 코드방의 새 답부터 말하기, 결정이 나올 때마다 바로 올리기. 설치 때 `trinity.py rules`가 **모든 방 공용 문구**를 채워 복사하고 프로젝트 화면을 열어 줌 → 프로젝트 하나의 지시문에 붙여넣기·저장 한 번(그 프로젝트 안 대화만 연결, 새 대화도 저절로, 다른 대화는 그대로) |
 
 듀엣·클라우드방이 없어도 됩니다. 음성방 하나 + PC만, 또는 클라우드방 + PC만이어도 됩니다.
 방이 꽉 차서 **새 방**을 열어도 같은 기록 파일을 쓰므로 따로 설정할 것이 없습니다.
@@ -77,7 +77,8 @@ python3 trinity.py install --repo ~/my-repo --sources "voice=notes/voice.md,clou
 python3 trinity.py resume
 python3 trinity.py handoff --room code --done "한 일" --next "다음 할 일"
 python3 trinity.py watch [--once] [--max-minutes 60]
-python3 trinity.py rules [--room voice] [--no-open]   # 음성·채팅·듀엣 방 규칙: 채우기·복사·설정 화면 열기
+python3 trinity.py rules [--rooms voice,duet] [--room voice] [--no-open]   # 앱 방 공용 규칙: 채우기·복사·프로젝트 화면 열기
+# --rooms: 앱 방이 "쓰는" 파일만 고름. 나머지(예: 손으로 관리하는 작업 기록)는 읽기만 하고 절대 쓰지 않음
 ```
 문제가 생기면 아무 명령 뒤에 `--verbose` → git이 무엇을 했고 왜 안 됐는지 보입니다. 끝 번호: 0 됨 / 1 못 함(이유 표시) / 2 확인 자체가 안 됨 / 3 감시 시간 끝.
 방 열림 자동 실행: 기존 시작 훅 **맨 끝에** `python3 <폴더>/trinity.py hook` (윈도우 옛 방식: `powershell -NoProfile -File <폴더>\trinity-hook.ps1`)
@@ -95,7 +96,7 @@ AI에게 **"Trinity 지워"** → `trinity.py uninstall`(이 컴퓨터 흔적 �
 
 ## English (short)
 - **One file, any computer:** `trinity.py` runs on Windows (32/64-bit), Mac (Intel/Apple silicon) and Linux (cloud coding rooms). Needs Python 3.8+ and git only; no packages.
-- **Any rooms, only the ones you have:** coding rooms run the program; voice / chat / Duet rooms follow a short rule (`trinity.py rules` fills it in, copies it and opens the Claude settings page - paste and save). Whenever you talk to such a room it reads the latest lines first and tells you a coding room's new answers first; the coding room's `watch` (no AI, no usage) wakes the AI only when new lines arrive. Cloud rooms read `trinity/config.json` in the repo (`install --share`), no install needed.
+- **Any rooms, only the ones you have:** coding rooms run the program; voice / chat / Duet rooms follow a short rule (`trinity.py rules` fills in ONE text for all those rooms, copies it and opens the Claude projects page - paste it once into one project's instructions; only chats in that project are linked, new ones too; `--rooms voice,duet` = files the app rooms may write, the rest is read only). Whenever you talk to such a room it reads the latest lines first and tells you a coding room's new answers first; the coding room's `watch` (no AI, no usage) wakes the AI only when new lines arrive. Cloud rooms read `trinity/config.json` in the repo (`install --share`), no install needed.
 - **Free plan:** Trinity is free and works without Claude (run the commands yourself). Claude's Free plan has no Claude Code; the built-in GitHub connector is read-only on every plan.
 - **Offline / slow:** never blocks (12 s), says why, shows the last confirmed result with its time, retries 3 min, no AI usage.
 - **Privacy:** the only traffic is git with your own repo; the optional phone notice (ntfy) is off by default. Never asks for secrets.

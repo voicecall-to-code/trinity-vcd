@@ -32,7 +32,7 @@ import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
-VERSION = "1.1.2"
+VERSION = "1.1.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 IS_WIN = os.name == "nt"
 SHARED_CONFIG = "trinity/config.json"   # optional config kept IN the repo, so every room reads the same settings
@@ -1073,7 +1073,31 @@ RULES = {
            "- Do NOT ask \"shall I save it?\". Whenever a decision, number or to-do comes up, append it right away as short lines to {file}. (Ask first only for things that leave the notes: sending mail, posting, paying.)",
            "- When the conversation is getting long, or before I move to another room, add one line \"done: ... | next: ...\" to {handoff}."],
 }
-RULES_PAGE = "https://claude.ai/settings"
+RULES_ALL = {
+    "ko": ["내 기록은 GitHub {repo} 에 있어. 방별 내 파일: {mapping}. 어느 방인지 모르겠으면 {default} 에 적고, 줄 앞에 [방 이름]을 붙여.",
+           "- 내가 말을 걸면 먼저 {handoff} 와 기록 파일({allfiles})의 끝 10줄을 읽어. 코딩 방이 새로 남긴 '받음'·'답' 줄이 있으면 그것부터 말해 줘.",
+           "- \"저장할까요?\" 묻지 마. 결정·숫자·할 일이 나오면 바로 이 방의 파일에 짧은 줄로 더해. (메일 보내기·게시·결제처럼 밖으로 나가는 일만 먼저 물어봐)",
+           "- 대화가 길어지거나 내가 다른 방으로 옮기기 전에 {handoff} 에 \"done: ... | next: ...\" 한 줄을 남겨."],
+    "en": ["My notes live on GitHub in {repo}. My file per room: {mapping}. If you cannot tell which room this is, write to {default} and start each line with [room name].",
+           "- Whenever I talk to you, first read the last 10 lines of {handoff} and of the notes files ({allfiles}). If a coding room left new 'received' / 'answer' lines, tell me those first.",
+           "- Do NOT ask \"shall I save it?\". Whenever a decision, number or to-do comes up, append it right away as short lines to this room's file. (Ask first only for things that leave the notes: sending mail, posting, paying.)",
+           "- When the conversation is getting long, or before I move to another room, add one line \"done: ... | next: ...\" to {handoff}."],
+}
+RULES_PAGE = "https://claude.ai/projects"
+
+
+def rules_all_text(c, rooms=None):
+    """One rule text for ALL voice / chat / Duet rooms: pasted once into a Claude project's instructions,
+    it applies to every chat in that project, new ones too.
+    rooms: the sources those rooms may WRITE to (default: all). Every other source is only READ -
+    so a file the user keeps by hand (e.g. a work log) is never written by the app rooms."""
+    every = [(s["name"], s["file"]) for s in c["sources"]]
+    files = [(n, f) for n, f in every if not rooms or n in rooms]
+    mapping = ", ".join("%s → %s" % (n, f) for n, f in files)
+    allfiles = ", ".join([f for _, f in every] + [c["replies"]])
+    lines = RULES_ALL.get(LANG, RULES_ALL["en"])
+    return [l.format(repo=repo_slug(c), mapping=mapping, default=files[0][1], handoff=c["handoff"], allfiles=allfiles)
+            for l in lines]
 
 
 def repo_slug(c):
@@ -1115,25 +1139,34 @@ def to_clipboard(text):
 
 def cmd_rules(a):
     """Room rules for the voice / chat / Duet rooms (Claude app): filled in, copied, settings page opened.
+    Default: ONE text for all those rooms - pasted once into a Claude project's instructions it links the chats in that
+    project (new ones too) and leaves the user's other chats alone. --room NAME: that room's own text (for a project's instructions).
     The app's instructions can only be changed by the user, so the user pastes once (Ctrl+V / Cmd+V) and saves."""
     c = read_config(a.config)
     names = [s["name"] for s in c["sources"]]
-    if a.room and a.room not in names:
-        say("[!!] no room '%s' - rooms: %s" % (a.room, ", ".join(names)))
-        return 1
-    rooms = [a.room] if a.room else names
-    for r in rooms:
-        say("", "----- %s -----" % r, *rules_text(c, r))
-    pick = a.room or names[0]
-    copied = to_clipboard("\n".join(rules_text(c, pick)))
+    rooms = [r.strip() for r in a.rooms.split(",") if r.strip()]
+    for r in ([a.room] if a.room else []) + rooms:
+        if r not in names:
+            say("[!!] no room '%s' - rooms: %s" % (r, ", ".join(names)))
+            return 1
+    if a.room:
+        text = rules_text(c, a.room)
+        say("", "----- %s -----" % a.room, *text)
+        where = "that room's project instructions (Claude app: the project > instructions)"
+    else:
+        text = rules_all_text(c, rooms)
+        say("", "----- all rooms (%s) -----" % ", ".join(rooms or names), *text)
+        if rooms:
+            say("[i] only READ by those rooms (never written): " + ", ".join(
+                s["file"] for s in c["sources"] if s["name"] not in rooms))
+        where = ("the instructions of ONE Claude project (e.g. a project named Trinity) - only chats in that project are linked, "
+                 "new chats you start in it too, your other chats stay as they are (to link every chat instead: Settings > instructions for Claude)")
+    copied = to_clipboard("\n".join(text))
     say("")
     if copied:
-        say("[OK] copied the rules for '%s' - paste them (Ctrl+V / Cmd+V) into that room's instructions and save." % pick)
+        say("[OK] copied - paste it (Ctrl+V / Cmd+V) into %s, and save." % where)
     else:
-        say("[i] could not copy automatically - copy the '%s' block above." % pick)
-    say("     Claude app: Settings > instructions for Claude (all chats), or the project's instructions (one project).")
-    if len(rooms) > 1:
-        say("     Next room: %s rules --room <name>" % os.path.basename(__file__))
+        say("[i] could not copy automatically - copy the block above into %s, and save." % where)
     if not a.no_open:
         try:
             import webbrowser
@@ -1141,6 +1174,40 @@ def cmd_rules(a):
             say("[OK] opened " + RULES_PAGE)
         except Exception:
             say("[i] open this page yourself: " + RULES_PAGE)
+    return 0
+
+def _ver(s):
+    return tuple(int(x) for x in re.findall(r"\d+", s)[:3])
+
+
+def cmd_changes(a):
+    """What changed since --since (the version the user had), newest first, and the 'You do' lines -
+    the AI reads this when updating, does the rest itself and tells the person only what is theirs."""
+    path = os.path.join(HERE, "CHANGELOG.md")
+    if not os.path.isfile(path):
+        say("[!!] CHANGELOG.md not found next to " + os.path.basename(__file__))
+        return 1
+    with open(path, encoding="utf-8-sig") as fh:
+        text = fh.read()
+    since = _ver(a.since) if a.since else None
+    out, todo, take = [], [], False
+    for line in text.splitlines():
+        m = re.match(r"^## (\d+\.\d+\.\d+)", line)
+        if m:
+            take = since is None or _ver(m.group(1)) > since
+            if take:
+                out += ["", line]
+            continue
+        if take and line.strip():
+            out.append(line)
+            if "**You do:**" in line:
+                todo.append("%s: %s" % (out[[i for i, l in enumerate(out) if l.startswith("## ")][-1]][3:].split()[0],
+                                        line.split("**You do:**", 1)[1].strip()))
+    if not any(l.startswith("## ") for l in out):
+        say("Trinity %s - nothing new since %s" % (VERSION, a.since))
+        return 0
+    say("Trinity %s - changes%s:" % (VERSION, " since " + a.since if a.since else ""), *out)
+    say("", "== You do (tell the person only these; the AI does everything else) ==", *(todo or ["nothing"]))
     return 0
 
 
@@ -1239,8 +1306,11 @@ def main(argv=None):
     s.add_argument("--force", action="store_true")
     s.add_argument("--share", action="store_true", help="also put the settings and this file in the repo (trinity/) for cloud rooms")
     s = add("rules", "room rules for voice / chat / Duet rooms: filled in, copied, settings page opened")
-    s.add_argument("--room", default="", help="which room's rules to copy (a source name); default: the first")
+    s.add_argument("--room", default="", help="one room's own rules (for a project); default: one text for all rooms")
+    s.add_argument("--rooms", default="", help='rooms that may write, e.g. "voice,duet" (others are only read); default: all')
     s.add_argument("--no-open", action="store_true", help="do not open the settings page")
+    s = add("changes", "what changed since a version, and what the person has to do (for updating)")
+    s.add_argument("--since", default="", help="the version you had, e.g. 1.1.1")
     s = add("uninstall", "remove what Trinity left on this computer (your notes are kept)")
     s.add_argument("--shared", action="store_true", help="also remove trinity/config.json and trinity/trinity.py from the repo")
     a = p.parse_args(argv)
@@ -1251,7 +1321,7 @@ def main(argv=None):
         return 0
     try:
         return {"resume": cmd_resume, "handoff": cmd_handoff, "watch": cmd_watch, "hook": cmd_hook,
-                "retry": cmd_retry, "install": cmd_install, "rules": cmd_rules, "uninstall": cmd_uninstall}[a.cmd](a) or 0
+                "retry": cmd_retry, "install": cmd_install, "rules": cmd_rules, "changes": cmd_changes, "uninstall": cmd_uninstall}[a.cmd](a) or 0
     except TrinityError as e:
         say("[Trinity] %s" % e)
         return 0 if a.cmd == "hook" else 2
