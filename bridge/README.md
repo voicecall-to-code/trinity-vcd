@@ -26,7 +26,7 @@
 컴퓨터의 Claude Code에 이 한 줄을 붙여 넣으면, AI가 [SETUP-FOR-AI.md](SETUP-FOR-AI.md)를 읽고 알아서 설치·설정·시험까지 합니다.
 
 ```
-https://github.com/voicecall-to-code/voicecall-to-code 를 받아서 SETUP-FOR-AI.md 대로 설치해 줘
+https://github.com/voicecall-to-code/trinity-vcd 를 받아서 bridge/SETUP-FOR-AI.md 대로 설치해 줘
 ```
 
 AI가 중간에 두 가지만 물어봅니다: ① 어느 비공개 GitHub 저장소를 우편함으로 쓸지 ② 휴대폰 알림을 켤지.
@@ -82,7 +82,7 @@ Windows 10/11 · PowerShell 5.1 이상 · git · Claude Code(데스크톱 앱 �
 
 ![How it works](../assets/voicecall-demo-en.gif)
 
-1. Ask your PC's Claude Code: *"Clone https://github.com/voicecall-to-code/voicecall-to-code and set it up following SETUP-FOR-AI.md."*
+1. Ask your PC's Claude Code: *"Clone https://github.com/voicecall-to-code/trinity-vcd and set it up following bridge/SETUP-FOR-AI.md."*
 2. Tell your phone Claude (custom instructions): *"When I say 'send it to my PC', append the task as one line to inbox.md in <repo>; when I say 'read my replies', read the last lines of replies.md."*
 3. Talk. Prefix `!` for urgent. Ask for replies later.
 
