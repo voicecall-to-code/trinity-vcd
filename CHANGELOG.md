@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 (2026-12-13)
+- **License:** PolyForm Small Business 1.0.0 - free for individuals and small companies; larger companies get 5 months free, then a commercial license ([COMMERCIAL.md](COMMERCIAL.md)). Earlier versions stay MIT.
+- Fix: Python 3.8-3.10 can read git's UTC ('Z') times.
+- README: demo pictures (Korean / English); the earlier voice-call bridge lives in `bridge/`.
+
 ## 1.1.0 (2026-12-13)
 One program for every computer.
 - **One file:** `trinity.py` (Python 3.8+, standard library only) runs on Windows, Mac and Linux, including cloud coding rooms. The old Windows `.ps1` names still work and call it.

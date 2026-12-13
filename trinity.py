@@ -32,7 +32,7 @@ import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 IS_WIN = os.name == "nt"
 SHARED_CONFIG = "trinity/config.json"   # optional config kept IN the repo, so every room reads the same settings
@@ -1041,6 +1041,7 @@ def cmd_install(a):
         return 1
     if not _install_server_files(a, read_config(cfg_path)):
         return 1
+    say("[i] Free for individuals and small companies. Larger companies: 5 months free, then a commercial license (COMMERCIAL.md).")
     return 0 if _install_test_run(cfg_path) else 1
 
 def cmd_uninstall(a):

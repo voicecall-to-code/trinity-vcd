@@ -24,7 +24,7 @@ L = {
         "새 방을 열면 Trinity가 저절로 돌아갑니다 (12초 안, 안 막힘)",
         "올라간 순서로 '마지막으로 일한 곳'을 맨 위에 보여 줍니다",
         "어느 방에서 열어도, 마지막 자리부터 이어서 합니다"),
-   end="무료 · MIT · 파이썬+git만 · 설치는 AI에게 '설치해'"),
+   end="개인·작은 회사 무료 · 파이썬+git만 · 설치는 AI에게 '설치해'"),
  "en": dict(sub="Many AI rooms. A new room picks up exactly where the last one stopped.",
    rooms=("Phone voice call", "Duet call", "Cloud code room", "PC code room"),
    lines=("call notes +1", "duet notes +1", "work log +1", "baton: next step"),
@@ -37,7 +37,7 @@ L = {
         "Open a new room: Trinity runs by itself (max 12 s, never blocks)",
         "It puts the last place anyone worked on top - by upload order",
         "Any room, any computer: continue from the last spot"),
-   end="Free · MIT · Python + git only · tell your AI \"install it\""),
+   end="Free for individuals & small companies · Python + git · tell your AI \"install it\""),
 }[LANG]
 
 logo = Image.open(LOGO).convert("RGBA")

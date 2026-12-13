@@ -4,6 +4,7 @@ Prints PASS / FAIL per case and a total.   usage: python3 test/test_trinity.py
 Takes about 5 minutes (it waits for real 1-minute and 30-second timings)."""
 import json
 import os
+import re
 import shutil
 import socket
 import stat
@@ -15,6 +16,7 @@ import time
 
 TOOL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IS_WIN = os.name == "nt"
+PROG_VERSION = re.search(r'^VERSION = "([^"]+)"', open(os.path.join(TOOL, "trinity.py"), encoding="utf-8").read(), re.M).group(1)
 ROOT = tempfile.mkdtemp(prefix="trinity_full_py_")       # its own folder: two runs never collide
 BAD_URL = "https://no-such-host-trinity.invalid/x.git"
 PY = sys.executable
@@ -423,7 +425,7 @@ r = trin(T, "resume", "--lines", "5")
 check("줄바꿈(CRLF) 섞인 파일도 깨끗이",
       not any("\r" in l for l in r) and has(r, "윈도우 줄바꿈 줄") >= 1 and sum(1 for l in r if l.startswith("db ") and "LATEST" in l) == 1, r)
 o = trin(TOOL, "--version")
-check("버전 표시", has(o, "1.1.0") == 1, o)
+check("버전 표시", has(o, PROG_VERSION) == 1, o)
 if IS_WIN:
     hk = sh(["powershell", "-NoProfile", "-File", os.path.join(T, "trinity-hook.ps1")])
     check("윈도우 옛 이름 trinity-hook.ps1 그대로 됨(한글 안 깨짐)", has(hk, "TRINITY-RESUME") == 1 and has(hk, "참고용") == 1, hk[:4])
@@ -444,11 +446,11 @@ r = trin(T, "resume", "--lines", "1")
 check("시계가 틀린 방이 나중에 올려도 '최신'은 올린 순서로 + 시계 차이 안내",
       sum(1 for l in r if l.startswith("duet ") and "LATEST: continue" in l) == 1 and has(r, "컴퓨터마다 시계") == 1, " | ".join(r))
 sp = os.path.join(p2, "trinity", "trinity.py")
-write(sp, read(sp).replace('VERSION = "1.1.0"', 'VERSION = "1.0.9"'))
+write(sp, read(sp).replace('VERSION = "%s"' % PROG_VERSION, 'VERSION = "1.0.9"'))
 G(p2, "commit", "-qam", "old shared copy"); G(p2, "pull", "-q", "--rebase", "origin", "main"); G(p2, "push", "-q", "origin", "HEAD:main")
 r = trin(tool, "resume", "--lines", "1")
 check("저장소에 둔 프로그램 사본이 다른 판이면 알려 줌",
-      sum(1 for l in r if "v1.0.9" in l and "v1.1.0" in l and "install --share" in l) == 1, " | ".join(r))
+      sum(1 for l in r if "v1.0.9" in l and ("v" + PROG_VERSION) in l and "install --share" in l) == 1, " | ".join(r))
 r = trin(T, "resume", "--lines", "1")
 check("사본이 없는 저장소에선 그 안내 없음", has(r, "trinity/trinity.py") == 0, " | ".join(r))
 
