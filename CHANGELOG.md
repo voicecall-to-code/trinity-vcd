@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.2
+- New `rules` command: fills in the room rules for voice / chat / Duet rooms, copies them to the clipboard and opens the Claude settings page - the user only pastes and saves. The install now ends by telling the AI to offer it. / 듀엣·음성방 규칙을 채워 복사하고 설정 화면을 열어 줌(붙여넣기·저장만).
+- Room rules: 'whenever I talk to you, read the latest lines first and tell me a coding room's new received / answer lines first'.
+- Room start (hook) now ends with the exact `watch` command to keep running in the background, so a room stays linked live to the other rooms (before, only the next room start saw new lines). / 방이 열릴 때 '실시간 연결' 감시 명령을 맨 끝에 보여 줘서, AI가 뒤에서 켜 두게 함.
+
 ## 1.1.1 (2026-12-13)
 - **License:** PolyForm Small Business 1.0.0 - free for individuals and small companies; larger companies get 5 months free, then a commercial license ([COMMERCIAL.md](COMMERCIAL.md)). Earlier versions stay MIT.
 - Fix: Python 3.8-3.10 can read git's UTC ('Z') times.

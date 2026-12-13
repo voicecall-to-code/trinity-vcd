@@ -99,6 +99,20 @@ try:
 finally:
     shutil.rmtree(d, ignore_errors=True)
 
+# room rules for the app rooms: filled in with the repo, this room's file and the handoff file
+d = tempfile.mkdtemp(prefix="trinity_rules_")
+try:
+    subprocess.run(["git", "init", "-q", d])
+    subprocess.run(["git", "-C", d, "remote", "add", "origin", "https://github.com/someone/notes.git"])
+    cfg = {"repo": d, "sources": [{"name": "voice", "file": "n/voice.md"}, {"name": "duet", "file": "n/duet.md"}],
+           "handoff": "n/handoff.md", "replies": "n/replies.md"}
+    check("규칙: 저장소 이름 읽음", t.repo_slug(cfg) == "someone/notes", t.repo_slug(cfg))
+    txt = "\n".join(t.rules_text(cfg, "duet"))
+    check("규칙: 방 파일·이어받기·다른 파일 채움",
+          "n/duet.md" in txt and "n/handoff.md" in txt and "n/voice.md" in txt and "{" not in txt, txt)
+finally:
+    shutil.rmtree(d, ignore_errors=True)
+
 print("")
 print("RESULT: %d PASS / %d FAIL" % (passed, len(failed)))
 if failed:

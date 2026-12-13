@@ -15,7 +15,7 @@
 |---|---|
 | PC·맥 코드방 (Claude Code 등) | 프로그램이 돌아갑니다: 열릴 때 '마지막 곳' 자동 표시 · 끝날 때 바통 · 다른 방 새 줄 감시 |
 | 클라우드 코드방 (리눅스) | 저장소 안 `trinity/`에 설정·프로그램을 두면(`install --share`) 설치 없이 `python3 trinity/trinity.py resume` |
-| 음성방 · 채팅방 · 듀엣 | 프로그램 없이 **지침 한 단락**으로: 시작할 때 GitHub의 바통·기록 끝줄 읽기, 결정이 나올 때마다 바로 올리기 |
+| 음성방 · 채팅방 · 듀엣 | 프로그램 없이 **규칙 한 단락**으로: 말을 걸 때마다 GitHub의 바통·기록 끝 10줄부터 읽고 코드방의 새 답부터 말하기, 결정이 나올 때마다 바로 올리기. 설치 때 `trinity.py rules`가 문구를 채워 복사하고 설정 화면을 열어 줌 → 붙여넣기·저장 |
 
 듀엣·클라우드방이 없어도 됩니다. 음성방 하나 + PC만, 또는 클라우드방 + PC만이어도 됩니다.
 방이 꽉 차서 **새 방**을 열어도 같은 기록 파일을 쓰므로 따로 설정할 것이 없습니다.
@@ -30,6 +30,11 @@
 - Claude 앱의 **기본 GitHub 연결은 읽기 전용**입니다(무료 포함 모든 요금제, 공식 문서 https://claude.com/docs/connectors/github ).
 - 그 방이 기록을 **올리려면** 쓰기 권한이 있는 GitHub 연결(MCP 등)이 필요합니다. 요금제에 따라 안 될 수 있습니다.
 - 쓰기가 안 되는 방도 **이어받기(읽기)는 됩니다.** 그 방에서 정한 것은 PC 방에 말해 주세요.
+
+## 실시간으로 이어지는 방법 (세 방 연결)
+- **코드방(PC):** 방이 열리면 맨 끝에 "[실시간 연결] 이 명령을 뒤에서 켜 두세요"가 나오고 AI가 감시(`watch`)를 켭니다. 감시는 **AI 없이 도는 작은 프로그램**이라 사용량(비용)이 들지 않습니다. 새 줄이 올라왔을 때만 AI가 깨어나 **"받음" 한 줄을 먼저** 남기고 일한 뒤 답을 올립니다.
+- **음성방·채팅방·듀엣:** 밖에서 깨울 수 없습니다(앱 대화는 사람이 말을 걸어야 움직임). 대신 규칙대로 **말을 걸 때마다 최신 줄부터 읽어서** 코드방의 받음·답을 먼저 알려 줍니다.
+- 그래서 사람은 아무 방에나 말하면 되고, 따로 "확인해 줘"라고 시킬 필요가 없습니다.
 
 ## 바통을 안 남기면?
 - 그래도 끊기지 않습니다. 새 방은 각 기록 파일이 마지막으로 바뀐 시각과 끝줄로 '마지막 곳'을 압니다.
@@ -48,7 +53,8 @@
 - 음성·채팅방은 Claude 기본 GitHub 연결이 읽기 전용이라, 쓰기 연결이 없으면 이어받기만 됩니다.
 - 이 폴더에 **커밋 안 한 수정**이 있고 GitHub보다 뒤처져 있으면 바통은 PC에만 남습니다(이유·파일 이름을 알려 줌). 수정을 커밋하거나 되돌리면 다음에 같이 올라갑니다.
 - 바통을 올릴 때, 같은 가지에 아직 안 올린 다른 커밋이 있으면 그것도 같이 올라갑니다(git이 원래 그렇게 동작).
-- 감시(watch)는 직접 켜야 합니다(컴퓨터를 켤 때 자동 시작은 없음).
+- 감시(watch)는 코드방이 열릴 때 AI가 켭니다. 컴퓨터를 켤 때 저절로 켜지지는 않습니다.
+- 음성·채팅·듀엣 방은 혼자 깨어나 먼저 알려 주지 못합니다(말을 걸면 그때 최신부터 읽음). 앱 설정 칸은 프로그램이 못 바꿔서 붙여넣기 한 번은 사람이 합니다.
 - 설치 화면 안내는 영어입니다(방 열림·바통 안내는 5개 언어). AI가 설치하면 AI가 번역해 줍니다.
 - 안내 문구는 5개 언어(한·영·일·중·스페인)이고 그 밖은 영어로 나옵니다(AI가 번역).
 - 저장소 하나·가지 하나만 봅니다. 방 열림 자동 표시는 시작 훅이 있는 도구(Claude Code 등)에서만 됩니다.
@@ -71,6 +77,7 @@ python3 trinity.py install --repo ~/my-repo --sources "voice=notes/voice.md,clou
 python3 trinity.py resume
 python3 trinity.py handoff --room code --done "한 일" --next "다음 할 일"
 python3 trinity.py watch [--once] [--max-minutes 60]
+python3 trinity.py rules [--room voice] [--no-open]   # 음성·채팅·듀엣 방 규칙: 채우기·복사·설정 화면 열기
 ```
 문제가 생기면 아무 명령 뒤에 `--verbose` → git이 무엇을 했고 왜 안 됐는지 보입니다. 끝 번호: 0 됨 / 1 못 함(이유 표시) / 2 확인 자체가 안 됨 / 3 감시 시간 끝.
 방 열림 자동 실행: 기존 시작 훅 **맨 끝에** `python3 <폴더>/trinity.py hook` (윈도우 옛 방식: `powershell -NoProfile -File <폴더>\trinity-hook.ps1`)
@@ -80,7 +87,7 @@ AI에게 **"Trinity 지워"** → `trinity.py uninstall`(이 컴퓨터 흔적 �
 기록(메모·바통)은 지우지 않습니다. 저장소에 올린 `trinity/` 사본은 물어보고 `--shared`로 지웁니다(기록에 남아 되살릴 수 있음).
 
 ## 파일
-`trinity.py` 전부(설치·지우기·마지막 곳·바통·감시·방 열림·재확인·안내 문구) · `trinity-*.ps1` 윈도우 옛 이름용 얇은 포장 ·
+`trinity.py` 전부(설치·지우기·마지막 곳·바통·감시·방 열림·재확인·방 규칙·안내 문구) · `trinity-*.ps1` 윈도우 옛 이름용 얇은 포장 ·
 `setup-windows.cmd` / `setup-mac.command` 더블클릭 설치 ·
 `test/test_quick.py` 빠른 시험(몇 초) · `test/test_trinity.py` 전체 시험(임시 저장소에서 전부 돌림, 실제 저장소는 안 건드림, 약 7분) · `CHANGELOG.md` 판 기록
 
@@ -88,10 +95,10 @@ AI에게 **"Trinity 지워"** → `trinity.py uninstall`(이 컴퓨터 흔적 �
 
 ## English (short)
 - **One file, any computer:** `trinity.py` runs on Windows (32/64-bit), Mac (Intel/Apple silicon) and Linux (cloud coding rooms). Needs Python 3.8+ and git only; no packages.
-- **Any rooms, only the ones you have:** coding rooms run the program; voice / chat / Duet rooms follow a short rule. Cloud rooms read `trinity/config.json` in the repo (`install --share`), no install needed.
+- **Any rooms, only the ones you have:** coding rooms run the program; voice / chat / Duet rooms follow a short rule (`trinity.py rules` fills it in, copies it and opens the Claude settings page - paste and save). Whenever you talk to such a room it reads the latest lines first and tells you a coding room's new answers first; the coding room's `watch` (no AI, no usage) wakes the AI only when new lines arrive. Cloud rooms read `trinity/config.json` in the repo (`install --share`), no install needed.
 - **Free plan:** Trinity is free and works without Claude (run the commands yourself). Claude's Free plan has no Claude Code; the built-in GitHub connector is read-only on every plan.
 - **Offline / slow:** never blocks (12 s), says why, shows the last confirmed result with its time, retries 3 min, no AI usage.
 - **Privacy:** the only traffic is git with your own repo; the optional phone notice (ntfy) is off by default. Never asks for secrets.
 - **LATEST** follows the upload order on the server, not the computers' clocks.
-- **Known limits:** needs Python 3.8+ and git; only knows what was pushed; voice/chat rooms without a write connector can only read; a baton stays local (with the reason) when the folder has uncommitted changes AND is behind the server; `watch` is started by hand; 5 message languages, others get English; one repo and one branch; the Mac double-click setup was not run on a real Mac (the program itself is tested on macOS in CI).
+- **Known limits:** needs Python 3.8+ and git; only knows what was pushed; voice/chat rooms without a write connector can only read; a baton stays local (with the reason) when the folder has uncommitted changes AND is behind the server; `watch` is started by the AI when a coding room opens (not at computer start); voice / chat rooms cannot be woken from outside (they read the latest when you talk to them); the app's instructions need one paste by you; 5 message languages, others get English; one repo and one branch; the Mac double-click setup was not run on a real Mac (the program itself is tested on macOS in CI).
 - **Feedback:** bugs, annoyances, wishes — open an Issue.

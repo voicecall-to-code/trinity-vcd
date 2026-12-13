@@ -46,11 +46,15 @@ Every line is `[OK]` or `[!!]`. Fix each `[!!]` (it says why) and run again. Do 
 - If none exists, add a Claude Code `SessionStart` hook (repo `.claude/settings.json`) running that line.
 - It never blocks: max 12 s; on failure it shows the reason and the last confirmed result, and retries for 3 minutes.
 
-## 5. Room rules (give these to the user, in their language, filled in)
-**For every non-PC room** (voice / chat / Duet) — paste into that assistant's custom instructions:
+## 5. Room rules
+**For every non-PC room** (voice / chat / Duet): **ASK** the user "Shall I also set up the rules for your voice / chat / Duet rooms?".
+If yes, run `PY <tool path>/trinity.py rules --room <source name>` once per room. It fills the text in (their language),
+copies it to the clipboard and opens the Claude settings page; the user only pastes (Ctrl+V / Cmd+V) and saves.
+No program can change the Claude app's instructions by itself - the paste is the one step left to the user.
+The text it makes (for reference):
 ```
-Notes live in <owner>/<repo> on GitHub. My file: <file>.
-- At the start of a conversation, read the last lines of <handoff file> and of the other notes files, and continue from the newest.
+Notes live in <owner>/<repo> on GitHub. This room's file: <file>.
+- Whenever I talk to you, first read the last 10 lines of <handoff file> and of the other notes files. If a coding room left new 'received' / 'answer' lines, tell me those first.
 - Do NOT ask "shall I save it?". Whenever a decision, number or to-do comes up, append it right away as short lines to <file>.
   (Ask first only for things that leave the notes: sending mail, posting, paying.)
 - When the conversation is getting long, or before I move to a new room, add one line "done: ... | next: ..." to <handoff file>.

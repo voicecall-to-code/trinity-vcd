@@ -32,7 +32,7 @@ import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 IS_WIN = os.name == "nt"
 SHARED_CONFIG = "trinity/config.json"   # optional config kept IN the repo, so every room reads the same settings
@@ -47,6 +47,7 @@ for _s in (sys.stdout, sys.stderr):
 TEXT = {
     "ko": {
         "refOnly": "(참고용: 사용자가 새 일을 말하면 그게 먼저)",
+        "liveWatch": "[실시간 연결] AI는 지금 이 명령을 뒤에서(백그라운드) 켜 두세요: {0}  · 새 줄이 오면 handoff로 '받음' 한 줄부터 남기고 처리한 뒤, 같은 명령을 다시 켜세요.",
         "noGit": "git 프로그램이 없음",
         "noRepo": "저장소 폴더를 못 찾음: {0}",
         "offline": "인터넷 연결이 안 됨 - {0} 에 연결할 수 없음",
@@ -77,6 +78,7 @@ TEXT = {
     },
     "en": {
         "refOnly": "(reference only: if the user brings up something new, that comes first)",
+        "liveWatch": "[live link] AI: start this now in the background: {0}  · when new lines arrive, leave a one-line 'received' handoff first, handle them, then start the same command again.",
         "noGit": "git is not installed",
         "noRepo": "repo folder not found: {0}",
         "offline": "no internet - cannot reach {0}",
@@ -107,6 +109,7 @@ TEXT = {
     },
     "ja": {
         "refOnly": "(参考用: ユーザーが新しい用件を言ったら、そちらが優先)",
+        "liveWatch": "[リアルタイム連携] AI はこのコマンドを今バックグラウンドで起動してください: {0}  · 新しい行が来たら handoff で「受信」を一行残してから処理し、同じコマンドを再起動してください。",
         "noGit": "git がインストールされていません",
         "noRepo": "リポジトリのフォルダが見つかりません: {0}",
         "offline": "インターネットに接続できません - {0} に届きません",
@@ -137,6 +140,7 @@ TEXT = {
     },
     "zh": {
         "refOnly": "(仅供参考: 用户提出新的事情时, 以新的为先)",
+        "liveWatch": "[实时连接] AI 请现在在后台运行这个命令: {0}  · 有新内容时先用 handoff 留一行“已收到”, 处理后再重新运行同一命令。",
         "noGit": "没有安装 git",
         "noRepo": "找不到仓库文件夹: {0}",
         "offline": "无法连接网络 - 连不上 {0}",
@@ -167,6 +171,7 @@ TEXT = {
     },
     "es": {
         "refOnly": "(solo referencia: si el usuario trae algo nuevo, eso va primero)",
+        "liveWatch": "[enlace en vivo] IA: inicia esto ahora en segundo plano: {0}  · cuando lleguen líneas nuevas, deja primero un handoff de una línea 'recibido', atiéndelas y vuelve a iniciar el mismo comando.",
         "noGit": "git no está instalado",
         "noRepo": "no se encuentra la carpeta del repositorio: {0}",
         "offline": "sin internet - no se puede llegar a {0}",
@@ -836,7 +841,17 @@ def cmd_hook(a):
             shutil.copyfile(resume, good)
     except Exception as e:
         last_good(str(e))
+    live_watch_tip(a.config)
     return 0
+
+
+def live_watch_tip(config):
+    """The room-start output ends with the command that keeps this room linked live (watch).
+    Without it a room only learns of other rooms when it next opens - the point of Trinity is that it keeps listening."""
+    cmd = '"%s" "%s" watch' % (sys.executable, os.path.abspath(__file__))
+    if config:
+        cmd += ' --config "%s"' % os.path.abspath(config)
+    say("", T("liveWatch", cmd))
 
 
 def cmd_retry(a):
@@ -1042,7 +1057,92 @@ def cmd_install(a):
     if not _install_server_files(a, read_config(cfg_path)):
         return 1
     say("[i] Free for individuals and small companies. Larger companies: 5 months free, then a commercial license (COMMERCIAL.md).")
-    return 0 if _install_test_run(cfg_path) else 1
+    ok = _install_test_run(cfg_path)
+    say("", "[?] AI: ask the user \"Shall I also set up the rules for your voice / chat / Duet rooms?\" - if yes, run:",
+        '    "%s" "%s" rules%s' % (sys.executable, os.path.abspath(__file__),
+                                  ' --config "%s"' % os.path.abspath(cfg_path) if a.config else ""))
+    return 0 if ok else 1
+
+RULES = {
+    "ko": ["내 기록은 GitHub {repo} 에 있어. 이 방의 내 파일: {file}",
+           "- 내가 말을 걸면 먼저 {handoff} 와 다른 기록 파일({others})의 끝 10줄을 읽어. 코딩 방이 새로 남긴 '받음'·'답' 줄이 있으면 그것부터 말해 줘.",
+           "- \"저장할까요?\" 묻지 마. 결정·숫자·할 일이 나오면 바로 {file} 에 짧은 줄로 더해. (메일 보내기·게시·결제처럼 밖으로 나가는 일만 먼저 물어봐)",
+           "- 대화가 길어지거나 내가 다른 방으로 옮기기 전에 {handoff} 에 \"done: ... | next: ...\" 한 줄을 남겨."],
+    "en": ["My notes live on GitHub in {repo}. This room's file: {file}",
+           "- Whenever I talk to you, first read the last 10 lines of {handoff} and of the other notes files ({others}). If a coding room left new 'received' / 'answer' lines, tell me those first.",
+           "- Do NOT ask \"shall I save it?\". Whenever a decision, number or to-do comes up, append it right away as short lines to {file}. (Ask first only for things that leave the notes: sending mail, posting, paying.)",
+           "- When the conversation is getting long, or before I move to another room, add one line \"done: ... | next: ...\" to {handoff}."],
+}
+RULES_PAGE = "https://claude.ai/settings"
+
+
+def repo_slug(c):
+    """owner/name of the GitHub (or other) remote, for the room rules; the folder name if there is no remote."""
+    url = git(c["repo"], "remote", "get-url", "origin")[1].strip()
+    m = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", url) if url else None
+    return m.group(1) if m else os.path.basename(os.path.abspath(c["repo"]))
+
+
+def rules_text(c, room):
+    files = {s["name"]: s["file"] for s in c["sources"]}
+    mine = files[room]
+    others = ", ".join([f for n, f in files.items() if n != room] + [c["replies"]])
+    lines = RULES.get(LANG, RULES["en"])
+    return [l.format(repo=repo_slug(c), file=mine, handoff=c["handoff"], others=others) for l in lines]
+
+
+def to_clipboard(text):
+    """Copy text to the clipboard with what the computer already has. True if it worked."""
+    try:
+        if IS_WIN:
+            fd, tmp = tempfile.mkstemp(suffix=".txt")
+            with os.fdopen(fd, "w", encoding="utf-8-sig") as fh:
+                fh.write(text)
+            try:
+                r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                    "Get-Content -Raw -Encoding UTF8 -LiteralPath '%s' | Set-Clipboard" % tmp],
+                                   capture_output=True, timeout=20, **NOWIN)
+            finally:
+                os.remove(tmp)
+            return r.returncode == 0
+        for cmd in (["pbcopy"], ["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]):
+            if shutil.which(cmd[0]):
+                return subprocess.run(cmd, input=text.encode("utf-8"), timeout=20).returncode == 0
+    except Exception:
+        pass
+    return False
+
+
+def cmd_rules(a):
+    """Room rules for the voice / chat / Duet rooms (Claude app): filled in, copied, settings page opened.
+    The app's instructions can only be changed by the user, so the user pastes once (Ctrl+V / Cmd+V) and saves."""
+    c = read_config(a.config)
+    names = [s["name"] for s in c["sources"]]
+    if a.room and a.room not in names:
+        say("[!!] no room '%s' - rooms: %s" % (a.room, ", ".join(names)))
+        return 1
+    rooms = [a.room] if a.room else names
+    for r in rooms:
+        say("", "----- %s -----" % r, *rules_text(c, r))
+    pick = a.room or names[0]
+    copied = to_clipboard("\n".join(rules_text(c, pick)))
+    say("")
+    if copied:
+        say("[OK] copied the rules for '%s' - paste them (Ctrl+V / Cmd+V) into that room's instructions and save." % pick)
+    else:
+        say("[i] could not copy automatically - copy the '%s' block above." % pick)
+    say("     Claude app: Settings > instructions for Claude (all chats), or the project's instructions (one project).")
+    if len(rooms) > 1:
+        say("     Next room: %s rules --room <name>" % os.path.basename(__file__))
+    if not a.no_open:
+        try:
+            import webbrowser
+            webbrowser.open(RULES_PAGE)
+            say("[OK] opened " + RULES_PAGE)
+        except Exception:
+            say("[i] open this page yourself: " + RULES_PAGE)
+    return 0
+
 
 def cmd_uninstall(a):
     """Remove what Trinity left on THIS computer. Your notes (memo files, handoff / replies logs) are never touched.
@@ -1138,6 +1238,9 @@ def main(argv=None):
     s.add_argument("--lang", default="")
     s.add_argument("--force", action="store_true")
     s.add_argument("--share", action="store_true", help="also put the settings and this file in the repo (trinity/) for cloud rooms")
+    s = add("rules", "room rules for voice / chat / Duet rooms: filled in, copied, settings page opened")
+    s.add_argument("--room", default="", help="which room's rules to copy (a source name); default: the first")
+    s.add_argument("--no-open", action="store_true", help="do not open the settings page")
     s = add("uninstall", "remove what Trinity left on this computer (your notes are kept)")
     s.add_argument("--shared", action="store_true", help="also remove trinity/config.json and trinity/trinity.py from the repo")
     a = p.parse_args(argv)
@@ -1148,7 +1251,7 @@ def main(argv=None):
         return 0
     try:
         return {"resume": cmd_resume, "handoff": cmd_handoff, "watch": cmd_watch, "hook": cmd_hook,
-                "retry": cmd_retry, "install": cmd_install, "uninstall": cmd_uninstall}[a.cmd](a) or 0
+                "retry": cmd_retry, "install": cmd_install, "rules": cmd_rules, "uninstall": cmd_uninstall}[a.cmd](a) or 0
     except TrinityError as e:
         say("[Trinity] %s" % e)
         return 0 if a.cmd == "hook" else 2
