@@ -379,6 +379,49 @@ finally:
     os.environ.pop("TRINITY_CLAUDE_USER_SETTINGS", None)
     shutil.rmtree(d, ignore_errors=True)
 
+if os.name != "nt" and shutil.which("bash"):   # the double-click remove file for Mac/Linux, really run (test folder only)
+    d = tempfile.mkdtemp(prefix="tq_unmac_")
+    try:
+        repo, fake = os.path.join(d, "notes"), os.path.join(d, "fakebin")
+        os.makedirs(os.path.join(repo, ".claude"))
+        os.makedirs(fake)
+        subprocess.run(["git", "init", "-q", repo])
+        sp = os.path.join(repo, ".claude", "settings.json")
+        cfg = os.path.join(d, "trinity.json")
+        with io.open(cfg, "w", encoding="utf-8") as fh:
+            _j.dump({"repo": repo}, fh)
+        env = dict(os.environ, TRINITY_CONFIG=cfg, TRINITY_CLAUDE_USER_SETTINGS=os.path.join(d, "none.json"))
+
+        def run_mac(answer, path=None):
+            with io.open(sp, "w", encoding="utf-8") as fh:
+                _j.dump(orig, fh, ensure_ascii=False)
+            if os.path.exists(sp + ".trinity-uninstall-bak"):
+                os.remove(sp + ".trinity-uninstall-bak")
+            e = dict(env, PATH=path) if path else env
+            r = subprocess.run(["bash", os.path.join(TOOL, "uninstall-mac.command")], input=answer.encode(),
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=e, timeout=120)
+            return r.returncode, r.stdout.decode("utf-8", "replace"), _j.load(io.open(sp, encoding="utf-8"))
+
+        rc, out, got = run_mac("Y\n\n")
+        check("맥 지우기 파일(uninstall-mac.command) 실제 실행 'Y': Trinity 훅 4개만 빠짐, 다른 것 그대로, 지우기 전 파일 남김",
+              rc == 0 and got == want and "[OK] removed the Trinity hooks" in out and os.path.isfile(sp + ".trinity-uninstall-bak"),
+              (rc, out[-600:], got))
+        rc, out, got = run_mac("n\n\n")
+        check("맥 지우기 파일 'Y' 말고 다른 답: 아무것도 안 바뀜", rc == 0 and got == orig and "removed" not in out, (rc, out[-400:]))
+        with io.open(os.path.join(fake, "python3"), "w") as fh:     # a python3 older than 3.8
+            fh.write('#!/bin/sh\nif [ "$1" = "-V" ]; then echo "Python 3.7.9"; exit 0; fi\nexit 1\n')
+        os.chmod(os.path.join(fake, "python3"), 0o755)
+        os.symlink(shutil.which("dirname"), os.path.join(fake, "dirname"))
+        rc, out, got = run_mac("Y\n\n", path=fake)
+        check("맥 지우기 파일: 파이썬 3.8보다 낮으면 멈추고 안내, 설정 그대로",
+              rc == 0 and got == orig and "older than 3.8" in out and "3.7.9" in out, (rc, out[-400:]))
+        os.remove(os.path.join(fake, "python3"))
+        rc, out, got = run_mac("Y\n\n", path=fake)
+        check("맥 지우기 파일: python3 없으면 설치 안내, 설정 그대로",
+              rc == 0 and got == orig and "python3 is not installed" in out, (rc, out[-400:]))
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
 d = tempfile.mkdtemp(prefix="tq_first_")
 try:
     w, bare = os.path.join(d, "w"), os.path.join(d, "r.git")
