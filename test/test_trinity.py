@@ -22,6 +22,7 @@ BAD_URL = "https://no-such-host-trinity.invalid/x.git"
 PY = sys.executable
 ENV = dict(os.environ, PYTHONIOENCODING="utf-8")
 ENV.pop("TRINITY_CONFIG", None)
+ENV["TRINITY_CLAUDE_USER_SETTINGS"] = os.path.join(ROOT, "no-user-settings.json")   # never read this computer's own Claude settings
 for _s in (sys.stdout, sys.stderr):
     try:
         _s.reconfigure(encoding="utf-8", errors="replace")
@@ -162,6 +163,8 @@ print("Trinity VCD full test - Python %s on %s" % (sys.version.split()[0], sys.p
 print("== 1. 설치")
 # 안내 낱말을 한국어로 확인하므로 언어를 정해 둔다(시험 컴퓨터가 영어여도 같게)
 o = trin(T, "install", "--repo", pc, "--lang", "ko", "--sources", "voice=memo/통화메모.md,duet=memo/duet.md,db=memo/worklog.md")
+o_first = o
+first_settings = read(os.path.join(pc, ".claude", "settings.json"))   # checked in 10 (a later "git add -A" on a side branch moves it)
 check("설치 성공(모두 OK)", has(o, "[!!]") == 0 and has(o, "test run of trinity-resume") == 1, " | ".join(o))
 check("줄기 = 서버 main(PC는 master)", has(o, "branch main") == 1, " | ".join(o))
 if IS_WIN:
@@ -454,6 +457,219 @@ check("저장소에 둔 프로그램 사본이 다른 판이면 알려 줌",
 r = trin(T, "resume", "--lines", "1")
 check("사본이 없는 저장소에선 그 안내 없음", has(r, "trinity/trinity.py") == 0, " | ".join(r))
 
+print("== 10. 매 턴 확인(inbox)·감시 한 개·훅 자동 등록 (v1.1.4)")
+
+
+def inbox(sid, env=None):
+    p = subprocess.run([PY, os.path.join(T, "trinity.py"), "inbox"], input=json.dumps({"session_id": sid}).encode(),
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env or ENV, timeout=120)
+    return [l.rstrip("\r") for l in p.stdout.decode("utf-8", "replace").split("\n") if l.strip()], p.returncode
+
+
+inbox("old-room"); inbox("new-room")                       # two rooms are open
+w = subprocess.Popen([PY, os.path.join(T, "trinity.py"), "watch", "--interval", "3"], stdout=subprocess.PIPE,
+                     stderr=subprocess.STDOUT, env=ENV)     # the OLD room started the watch, the new room never did
+time.sleep(8)
+add_line(phone, "memo/duet.md", "- 듀엣 질문 17:45")
+wo = wait_for_exit(w, 60)
+check("옛 방이 켠 감시가 듀엣 줄을 잡음(깨어나는 건 그 방뿐)", has(wo, "듀엣 질문 17:45") >= 1, wo)
+n, rc = inbox("new-room")
+check("감시를 안 켠 새 방도 다음 턴에 듀엣 줄을 봄", has(n, "듀엣 질문 17:45") == 1 and has(n, "[duet]") == 1 and rc == 0, n)
+duet_id = re.search(r"#[0-9a-f]{6}", next((l for l in n if "듀엣 질문 17:45" in l), "") or "")
+check("확인1: 원문 줄마다 번호, '줄마다 답 한 줄' 안내", duet_id is not None and has(n, "[확인 1]") == 1 and has(n, "줄마다 답 한 줄") == 1, n)
+n2 = inbox("new-room")[0]
+check("확인1: 답 없는 줄은 다음 턴에 '⚠ 대답 없음'(새 줄로 또 나오지는 않음)",
+      has(n2, "줄 대답 없음:") == 1 and has(n2, duet_id.group(0) + " 줄 대답 없음") == 1 and has(n2, "새로 남긴 줄") == 0, n2)
+add_line(phone, "memo/duet.md", "- %s 이해함 / 했음" % duet_id.group(0))        # the answer, from another room
+n3 = inbox("new-room")[0]
+check("확인1: 번호 달린 답 한 줄이 생기면 그 줄은 목록에서 빠짐(답 줄 자체는 답을 요구하지 않음)",
+      has(n3, "듀엣 질문") == 0 and has(n3, "대답 없") == 0 and has(n3, "이해함 / 했음") == 1 and has(n3, "[확인 1]") == 0, n3)
+check("확인1: 답 줄만 온 다음 턴은 조용함", inbox("new-room")[0] == [])
+check("방마다 따로 셈: 옛 방도 자기 턴에 봄", has(inbox("old-room")[0], "듀엣 질문 17:45") == 1)
+trin(T, "handoff", "--room", "code", "--done", "이 컴퓨터 바통")
+add_line(phone, "memo/통화메모.md", "! 급한 음성 줄")
+n, _ = inbox("new-room")
+check("이 컴퓨터가 쓴 줄은 빼고, 급한 줄은 표시", has(n, "이 컴퓨터 바통") == 0 and has(n, "[URGENT][voice]") == 1, n)
+uid = re.search(r"#[0-9a-f]{6}", next((l for l in n if "급한 음성 줄" in l), "")).group(0)
+stop = lambda room: subprocess.run([PY, os.path.join(T, "trinity.py"), "check"], input=json.dumps(
+    {"session_id": room, "transcript_path": ""}).encode(), stdout=subprocess.PIPE, env=ENV, timeout=60).stdout.decode("utf-8", "replace")
+sj = json.loads(stop("new-room") or "{}")
+check("확인3: 답 없는 줄이 남으면 끝내기 전에 그 목록으로 돌려보냄", sj.get("decision") == "block" and uid in sj.get("reason", "")
+      and "[확인 3]" in sj.get("reason", ""), sj)
+check("확인3: 그 줄을 안 본 방은 막지 않음", stop("other-room-never-saw-it").strip() == "")
+add_line(phone, "memo/통화메모.md", "- %s 이해함 / 못 함: 시험용" % uid)
+inbox("new-room")
+check("확인3: 답이 생기면 그냥 끝냄", stop("new-room").strip() == "")
+s = time.time(); n, rc = inbox("new-room"); sec = time.time() - s
+check("새 줄 없으면 아무것도 안 띄움·빠름(10초 안)", not n and rc == 0 and sec < 10, "%.1f s %s" % (sec, n))
+if IS_WIN:
+    add_line(phone, "memo/duet.md", "- 윈도우 포장 줄")
+    pw = sh(["powershell", "-NoProfile", "-File", os.path.join(T, "trinity-inbox.ps1"), "-Session", "new-room"])
+    check("윈도우 이름 trinity-inbox.ps1 도 됨(한글 안 깨짐)", has(pw, "윈도우 포장 줄") == 1, pw)
+n, rc = inbox("x", env=dict(ENV, TRINITY_CONFIG=os.path.join(ROOT, "없는설정.json")))
+check("설정이 없어도 턴을 막지 않음(조용히 끝)", rc == 0 and not n, n)
+
+w1 = subprocess.Popen([PY, os.path.join(T, "trinity.py"), "watch", "--interval", "2"], stdout=subprocess.PIPE,
+                      stderr=subprocess.STDOUT, env=ENV)
+time.sleep(6)
+w2 = subprocess.Popen([PY, os.path.join(T, "trinity.py"), "watch", "--interval", "2"], stdout=subprocess.PIPE,
+                      stderr=subprocess.STDOUT, env=ENV)
+o1 = wait_for_exit(w1, 30)
+check("감시 한 개만: 옛 감시는 '넘겨받음'을 말하고 스스로 끝남", has(o1, "TRINITY-HANDOVER") == 1 and w2.poll() is None, o1)
+time.sleep(4)
+add_line(phone, "memo/통화메모.md", "- 넘겨받은 뒤 줄")
+o2 = wait_for_exit(w2, 60)
+check("새로 켠 감시가 줄을 받음", has(o2, "넘겨받은 뒤 줄") >= 1, o2)
+
+hk = os.path.join(pc, ".claude", "settings.json")
+hl = lambda h: " ".join([h["command"]] + list(h.get("args") or []))
+cmds = lambda: [(ev, hl(h)) for ev, gs in json.loads(read(hk) or "{}").get("hooks", {}).items() for g in gs for h in g["hooks"]]
+first = [(ev, hl(h)) for ev, gs in json.loads(first_settings or "{}").get("hooks", {}).items() for g in gs for h in g["hooks"]]
+fh_ = [h for ev, gs in json.loads(first_settings or "{}").get("hooks", {}).items() for g in gs for h in g["hooks"]]
+check("설치: 훅은 셸 없이(command=파이썬, args=[trinity.py, 명령]), 실패해도 일은 계속(onFailure continue)",
+      len(fh_) == 4 and all(os.path.isfile(h["command"]) and isinstance(h.get("args"), list) and h["args"][0] == "-c" and h["args"][2].endswith("trinity.py")
+                            and h.get("onFailure") == "continue" for h in fh_), fh_)
+check("설치: 방 시작·매 턴 훅이 자동으로 들어감",
+      sum(1 for e, c in first if e == "SessionStart" and c.endswith(" hook")) == 1
+      and sum(1 for e, c in first if e == "UserPromptSubmit" and c.endswith(" inbox")) == 1,
+      "%s | %s" % (first, " | ".join(l for l in o_first if "hook" in l.lower())))
+write(hk, json.dumps({"permissions": {"allow": ["Bash(ls)"]},
+                      "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo hi"}]}]}}))
+o = trin(T, "install", "--repo", pc)
+o = trin(T, "install", "--repo", pc)                       # twice: no doubles
+data = json.loads(read(hk) or "{}")
+check("설치: 원래 설정·다른 훅은 그대로, Trinity 훅은 한 번만, 옛 파일 사본 남김",
+      data.get("permissions") == {"allow": ["Bash(ls)"]} and ("SessionStart", "echo hi") in cmds()
+      and sum(1 for e, c in cmds() if "trinity.py" in c) == 4 and os.path.isfile(hk + ".trinity-bak"), " | ".join(o))
+os.remove(hk)
+SD = tempfile.mkdtemp(prefix="roomstart_")                 # a path without the word in it: found by reading the script
+starter = os.path.join(SD, "room_start.ps1")
+write(starter, "# my room start\n& python C:/tools/trinity-vcd/trinity.py hook\n")
+us = os.path.join(ROOT, "user_settings.json")
+write(us, json.dumps({"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "powershell -File %s" % starter}]}]}}))
+o = trin(T, "install", "--repo", pc, env=dict(ENV, TRINITY_CLAUDE_USER_SETTINGS=us))
+check("설치: 이미 시작 스크립트로 Trinity를 부르면 방 시작 훅은 안 겹침(매 턴 훅만 더함)",
+      [e for e, c in cmds()] == ["UserPromptSubmit", "PreToolUse", "Stop"] and has(o, "already runs Trinity") == 1, " | ".join(o))
+
+def guard(cmd, cwd):
+    p = subprocess.run([PY, os.path.join(T, "trinity.py"), "guard"], input=json.dumps(
+        {"tool_name": "PowerShell", "tool_input": {"command": cmd}, "cwd": cwd}).encode(), stdout=subprocess.PIPE, env=ENV, timeout=60)
+    return p.stdout.decode("utf-8", "replace").strip()
+
+
+check("설치: 올리기 전 질문·끝내기 전 점검 훅도 들어감(push 때만)",
+      sum(1 for e, c in first if e == "PreToolUse" and c.endswith(" guard")) == 1 and sum(1 for e, c in first if e == "Stop" and c.endswith(" check")) == 1
+      and '"matcher": "Bash|PowerShell"' in first_settings, first)
+check("확인2: 기록 저장소(메모) push는 묻지 않음", guard("git push -q origin HEAD:main", pc) == "")
+code = os.path.join(ROOT, "coderepo")
+subprocess.run(["git", "clone", "-q", "-b", "main", os.path.join(ROOT, "remote.git"), code], stderr=subprocess.DEVNULL)
+write(os.path.join(code, "app.py"), "print(1)\n")
+G(code, "add", "-A"); G(code, "commit", "-qm", "앱 첫 화면 고침")
+g = guard('cd "%s"; git add -A; git push origin main' % code, ROOT)
+gj = json.loads(g or "{}").get("hookSpecificOutput", {})
+check("확인2: 코드 push 전엔 사람에게 질문(무엇이 바뀌는지: 커밋·파일)",
+      gj.get("permissionDecision") == "ask" and "앱 첫 화면 고침" in gj.get("permissionDecisionReason", "") and "app.py" in gj.get("permissionDecisionReason", ""), g)
+check("확인2: push가 아닌 명령은 그냥 통과", guard("git status; git log -1", code) == "")
+check("확인2: 시험으로만 올려 보는 push(--dry-run / -n)는 묻지 않음",
+      guard('cd "%s"; git push --dry-run origin HEAD:refs/heads/zz-auth-check' % code, ROOT) == "" and guard("git push -n origin main", code) == "")
+check("확인2: 진짜 push는 그 뒤에도 매번 물음", "ask" in guard("git push origin main", code))
+fp, fpb = os.path.join(ROOT, "첫 push 저장소"), os.path.join(ROOT, "firstpush.git")
+subprocess.run(["git", "init", "-q", "--bare", fpb]); subprocess.run(["git", "init", "-q", fp])
+G(fp, "checkout", "-q", "-b", "main"); G(fp, "remote", "add", "origin", fpb)
+write(os.path.join(fp, "src", "main.py"), "print(1)\n"); write(os.path.join(fp, "README.md"), "x\n")
+G(fp, "add", "-A"); G(fp, "commit", "-qm", "처음 올리는 코드")
+g1 = json.loads(guard("git push -u origin main", fp) or "{}").get("hookSpecificOutput", {}).get("permissionDecisionReason", "")
+check("확인2 첫 push(업스트림 없음): 질문에 커밋에 든 파일 목록('바뀐 파일: -' 아님)",
+      "src/main.py" in g1 and "README.md" in g1 and "처음 올리는 코드" in g1 and ": -)" not in g1, g1)
+check("확인1: 방 열 때도 안내", has(trin(T, "hook"), "[확인 1]") == 1)
+
+print("== 11. 윈도우·맥·리눅스 훅 실행 (셸 없이)")
+# a folder with a space and Korean letters, like many real paths
+WK = os.path.join(ROOT, "트리니티 시험 폴더")
+os.makedirs(WK, exist_ok=True)
+shutil.copyfile(os.path.join(T, "trinity.py"), os.path.join(WK, "trinity.py"))
+rk = os.path.join(ROOT, "코드 저장소 2")
+subprocess.run(["git", "clone", "-q", "-b", "main", os.path.join(ROOT, "remote.git"), rk], stderr=subprocess.DEVNULL)
+hk2 = os.path.join(rk, ".claude", "settings.json")
+# what 1.1.5 left: one shell line per hook (broken in PowerShell without Git Bash)
+old = '"%s" "%s"' % (PY, os.path.join(WK, "trinity.py"))
+write(hk2, json.dumps({"model": "x", "hooks": {
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": old + " inbox", "timeout": 20}]}],
+    "PreToolUse": [{"matcher": "Bash|PowerShell", "hooks": [{"type": "command", "command": old + " guard", "timeout": 20}]},
+                   {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo mine"}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": old + " check", "timeout": 20}]}]}}, ensure_ascii=False))
+if os.name == "nt":
+    ps = subprocess.run(["powershell", "-NoProfile", "-Command", old + " guard"], stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+    check("옛 한 줄 훅은 PowerShell에서 실제로 구문 오류(이번에 고친 문제 재현)",
+          ps.returncode != 0 and b"UnexpectedToken" in ps.stderr, ps.stderr[-300:])
+o = trin(WK, "install", "--repo", rk, "--lang", "ko", "--sources", "voice=memo/통화메모.md,duet=memo/duet.md,db=memo/worklog.md")
+d2 = json.loads(read(hk2) or "{}")
+hs2 = [(ev, h) for ev, gs in d2.get("hooks", {}).items() for g in gs for h in g["hooks"]]
+tr2 = [(ev, h) for ev, h in hs2 if "trinity.py" in hl(h)]
+check("설치 다시: 옛 한 줄 훅을 셸 없는 형식으로 바꿈(다른 훅·설정 그대로, 겹치지 않음)",
+      len(tr2) == 4 and all(h.get("args") and h.get("onFailure") == "continue" and h["args"][3] in ("inbox", "guard", "check", "hook")
+                            for ev, h in tr2)
+      and ("PreToolUse", "echo mine") in [(ev, hl(h)) for ev, h in hs2] and d2.get("model") == "x"
+      and has(o, "rewritten without a shell") == 1 and has(o, "hooks added") == 1, " | ".join(o) + str(hs2))
+
+def run_hook(ev, payload):
+    """Start the hook exactly as Claude Code does with args: no shell, program + argument list, JSON on stdin."""
+    h = [h for e, h in tr2 if e == ev][0]
+    p = subprocess.run([h["command"]] + h["args"], shell=False, input=json.dumps(payload).encode(),
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=ENV, timeout=60)
+    return p.returncode, p.stdout.decode("utf-8", "replace").strip()
+
+pl = {"session_id": "s1", "cwd": rk, "transcript_path": ""}
+results = {ev: run_hook(ev, dict(pl, **({"tool_name": "PowerShell", "tool_input": {"command": "git status"}} if ev == "PreToolUse" else {})))
+           for ev in ("SessionStart", "UserPromptSubmit", "PreToolUse", "Stop")}
+check("세 이벤트(+방 시작) 실제 호출: 공백·한글 경로, 셸 없이 실행, 종료 코드 0", all(r[0] == 0 for r in results.values()), results)
+rc, out = run_hook("PreToolUse", dict(pl, cwd=code, tool_name="PowerShell", tool_input={"command": "git push origin main"}))
+check("셸 없이 실행한 guard: push 전 질문이 나옴(종료 코드 0, JSON ask)",
+      rc == 0 and json.loads(out or "{}").get("hookSpecificOutput", {}).get("permissionDecision") == "ask", (rc, out))
+codes = []
+for args in (["guard", "--no-such-option"], ["inbox", "--timeout", "x"], ["check", "--config", os.path.join(ROOT, "없는 설정.json")]):
+    p = subprocess.run([PY, os.path.join(WK, "trinity.py")] + args, input=b"not json", stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, env=ENV, timeout=60)
+    codes.append(p.returncode)
+check("훅 명령은 잘못된 옵션·깨진 입력에도 종료 코드 0(2 = 막기가 절대 안 나옴)", codes == [0, 0, 0], codes)
+raw_env = dict(os.environ, TRINITY_CLAUDE_USER_SETTINGS=ENV["TRINITY_CLAUDE_USER_SETTINGS"])
+raw_env.pop("PYTHONIOENCODING", None); raw_env.pop("PYTHONUTF8", None)          # as Claude Code starts it: no UTF-8 setting
+gone = []
+for ev in ("SessionStart", "UserPromptSubmit", "PreToolUse", "Stop"):
+    h = dict([x for x in tr2 if x[0] == ev][0][1])
+    h["args"] = h["args"][:2] + [os.path.join(ROOT, "지워진 폴더", "trinity.py")] + h["args"][3:]
+    p = subprocess.run([h["command"]] + h["args"], shell=False, input=b"{}", stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       env=raw_env, timeout=60)
+    gone.append((ev, p.returncode, p.stdout.decode("utf-8", "replace").strip()[:60]))
+check("trinity.py가 지워져도: 4 이벤트 모두 종료 코드 0(그냥 파이썬이면 2 = 막힘), 첫 줄에 '⚠ Trinity hook broken'",
+      all(rc == 0 and out.startswith("⚠ Trinity hook broken") for _, rc, out in gone), gone)
+p = subprocess.run([PY, os.path.join(ROOT, "지워진 폴더", "trinity.py"), "guard"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+check("(비교) 그냥 파이썬으로 부르면 종료 코드 2 = Claude Code에서 막힘 — 그래서 위 방식으로 부름", p.returncode == 2, p.returncode)
+rc_ok = subprocess.run([h["command"]] + [x for x in tr2 if x[0] == "UserPromptSubmit"][0][1]["args"], input=json.dumps({"session_id": "enc"}).encode(),
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=raw_env, timeout=60)
+check("UTF-8 설정 없이 시작해도(한글 출력) 종료 코드 0", rc_ok.returncode == 0, rc_ok.stderr[-300:])
+
+# deliberately broken: the person must hear about it on the first line of the next turn
+print("== 12. 일부러 망가뜨려 보기 (⚠ Trinity 훅 고장 알림)")
+good_hk = read(hk)
+check("고장 없으면 알림 없음", has(inbox("health")[0], "훅 고장") == 0)
+d3 = json.loads(good_hk)
+d3["hooks"]["Stop"][0]["hooks"][0]["args"][2] = os.path.join(ROOT, "옮겨진 폴더", "trinity.py")
+d3["hooks"]["PreToolUse"][0]["hooks"][0] = {"type": "command", "command": '"%s" "%s" guard' % (PY, os.path.join(T, "trinity.py"))}
+write(hk, json.dumps(d3, ensure_ascii=False))
+n = inbox("health")[0]
+check("훅이 부르는 파일이 없거나 옛 한 줄 형식이면: 첫 줄에 '⚠ Trinity 훅 고장'과 무엇이 문제인지",
+      bool(n) and n[0].startswith("⚠ Trinity 훅 고장 2건") and has(n, "옮겨진 폴더") == 1 and has(n, "옛 한 줄 형식") == 1, n)
+write(hk, good_hk)
+subprocess.run([PY, os.path.join(T, "trinity.py"), "guard", "--no-such-option"], input=b"{}", stdout=subprocess.PIPE,
+               stderr=subprocess.DEVNULL, env=ENV, timeout=60)
+n = inbox("health")[0]
+check("훅이 돌다 오류가 나면(명령은 안 막고) 다음 턴 첫 줄에 알림, 한 번 알린 뒤엔 조용",
+      bool(n) and n[0].startswith("⚠ Trinity 훅 고장 1건") and has(n, "guard: ValueError") == 1 and has(inbox("health")[0], "훅 고장") == 0, n)
+check("방 시작 훅에도 같은 알림", (lambda: (write(hk, json.dumps(d3, ensure_ascii=False)), has(trin(T, "hook", cwd=pc), "훅 고장"))[1])() == 1)
+write(hk, good_hk)
+
 print("== 9. 지우기")
 attr = os.path.join(p2, ".git", "info", "attributes")
 with open(attr, "w", encoding="utf-8-sig", newline="\r\n") as fh:      # what v1.0 (PowerShell) left: BOM + CRLF
@@ -467,6 +683,26 @@ tree = gout(p2, "ls-tree", "-r", "--name-only", "origin/main")
 check("지우기 --shared: 저장소의 trinity 설정·프로그램 지움",
       "trinity/config.json" not in tree and "trinity/trinity.py" not in tree, tree)
 check("지우기: 기록(메모·바통)은 그대로", "notes/cloud.md" in tree and "trinity/handoff.md" in tree and has(u, "Kept") == 1, tree)
+hk9 = os.path.join(p2, ".claude", "settings.json")
+tr_hooks = lambda: [ev for ev, gs in json.loads(read(hk9) or "{}").get("hooks", {}).items() for g in gs for h in g["hooks"]
+                    if "trinity.py" in hl(h)]
+before9 = tr_hooks()
+py_cmd = re.compile(r'"([^"]+)" "[^"]+trinity\.py" (?:uninstall --hooks|hook)')
+full = [m.group(1) for l in u for m in [py_cmd.search(l)] if m]
+check("지우기 안내: 사람이 칠 명령은 'python'이 아니라 파이썬 전체 경로(uninstall --hooks 포함)",
+      bool(full) and all(os.path.isabs(x) and os.path.basename(x).lower().startswith("python") for x in full)
+      and has(u, "uninstall --hooks") >= 1 and not any(re.search(r'(^|\s)python3? "', l) for l in u), u)
+u2 = trin(tool, "uninstall", "--hooks")
+check("지우기 --hooks(사람이 직접, AI 없이): 저장소 설정의 Trinity 훅 4개 빠짐, 지우기 전 파일 남김",
+      sorted(before9) == ["PreToolUse", "SessionStart", "Stop", "UserPromptSubmit"] and tr_hooks() == []
+      and has(u2, "removed the Trinity hooks") == 1 and os.path.isfile(hk9 + ".trinity-uninstall-bak") and has(u2, "[!!]") == 0,
+      (before9, u2))
+o9 = trin(tool, "install", "--repo", p2)
+r9 = trin(tool, "resume", "--lines", "1")
+full9 = [m.group(1) for l in o9 for m in [py_cmd.search(l)] if m]
+check("지우기 뒤 다시 설치: 훅 4개 다시, [!!] 없음, 이어받기 됨, 안내 명령은 파이썬 전체 경로",
+      sorted(tr_hooks()) == ["PreToolUse", "SessionStart", "Stop", "UserPromptSubmit"] and has(o9, "[!!]") == 0
+      and has(r9, "LATEST") >= 1 and bool(full9) and all(os.path.isabs(x) for x in full9), (o9, r9))
 
 kill_retries()
 time.sleep(1)
