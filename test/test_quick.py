@@ -380,6 +380,7 @@ finally:
     shutil.rmtree(d, ignore_errors=True)
 
 if os.name != "nt" and shutil.which("bash"):   # the double-click remove file for Mac/Linux, really run (test folder only)
+    BASH = shutil.which("bash")    # full path: one run below has only a fake folder in PATH
     d = tempfile.mkdtemp(prefix="tq_unmac_")
     try:
         repo, fake = os.path.join(d, "notes"), os.path.join(d, "fakebin")
@@ -389,7 +390,8 @@ if os.name != "nt" and shutil.which("bash"):   # the double-click remove file fo
         sp = os.path.join(repo, ".claude", "settings.json")
         cfg = os.path.join(d, "trinity.json")
         with io.open(cfg, "w", encoding="utf-8") as fh:
-            _j.dump({"repo": repo}, fh)
+            _j.dump({"repo": repo, "branch": "main", "sources": [{"name": "duet", "file": "duet.md"}],
+                    "handoff": "handoff.md", "replies": "replies.md", "lang": "en"}, fh)
         env = dict(os.environ, TRINITY_CONFIG=cfg, TRINITY_CLAUDE_USER_SETTINGS=os.path.join(d, "none.json"))
 
         def run_mac(answer, path=None):
@@ -398,7 +400,7 @@ if os.name != "nt" and shutil.which("bash"):   # the double-click remove file fo
             if os.path.exists(sp + ".trinity-uninstall-bak"):
                 os.remove(sp + ".trinity-uninstall-bak")
             e = dict(env, PATH=path) if path else env
-            r = subprocess.run(["bash", os.path.join(TOOL, "uninstall-mac.command")], input=answer.encode(),
+            r = subprocess.run([BASH, os.path.join(TOOL, "uninstall-mac.command")], input=answer.encode(),
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=e, timeout=120)
             return r.returncode, r.stdout.decode("utf-8", "replace"), _j.load(io.open(sp, encoding="utf-8"))
 
